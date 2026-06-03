@@ -1,0 +1,1389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF → TXT Converter | SFG / Vajiram & Ravi / VisionIAS</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap');
+
+/* ═══════════════════════════════ SHARED BASE ═══════════════════════════════ */
+:root {
+  --bg: #0d0d0d;
+  --surface: #161616;
+  --surface2: #1e1e1e;
+  --border: #2a2a2a;
+  --accent: #f5c518;
+  --accent2: #ff6b35;
+  --text: #e8e8e8;
+  --muted: #666;
+  --green: #4ade80;
+  --red: #f87171;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'IBM Plex Sans', 'Segoe UI', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(245,197,24,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(245,197,24,0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ═══════════════════════════════ TABS ═══════════════════════════════ */
+.tab-bar {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  gap: 0;
+  border-bottom: 2px solid var(--border);
+  background: var(--surface);
+  overflow-x: auto;
+}
+.tab-btn {
+  flex: 1;
+  min-width: 140px;
+  padding: 16px 20px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+.tab-btn:hover { color: var(--text); background: var(--surface2); }
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); background: var(--surface2); }
+.tab-content { display: none; position: relative; z-index: 1; }
+.tab-content.active { display: block; }
+
+/* ═══════════════════════════════ SFG STYLES ═══════════════════════════════ */
+#sfg-panel {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 40px 24px;
+}
+.sfg-badge {
+  display: inline-block;
+  background: var(--accent);
+  color: #000;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 2px;
+  padding: 4px 12px;
+  margin-bottom: 16px;
+  text-transform: uppercase;
+}
+.sfg-header { text-align: center; margin-bottom: 48px; }
+.sfg-header h1 {
+  font-family: 'Syne', sans-serif;
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -1px;
+  margin-bottom: 12px;
+}
+.sfg-header h1 span { color: var(--accent); }
+.sfg-subtitle {
+  color: var(--muted);
+  font-size: 14px;
+  font-family: 'IBM Plex Mono', monospace;
+  letter-spacing: 0.5px;
+}
+.sfg-upload-zone {
+  border: 2px dashed var(--border);
+  border-radius: 2px;
+  padding: 60px 40px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: var(--surface);
+  position: relative;
+  overflow: hidden;
+}
+.sfg-upload-zone::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.sfg-upload-zone:hover, .sfg-upload-zone.drag-over { border-color: var(--accent); background: #1a1a00; }
+.sfg-upload-zone:hover::before, .sfg-upload-zone.drag-over::before { opacity: 1; }
+.sfg-upload-icon { font-size: 48px; margin-bottom: 16px; display: block; }
+.sfg-upload-title { font-family: 'Syne', sans-serif; font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+.sfg-upload-sub { color: var(--muted); font-size: 13px; font-family: 'IBM Plex Mono', monospace; }
+.sfg-status-bar {
+  display: none;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 16px 20px;
+  margin-top: 16px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 13px;
+  align-items: center;
+  gap: 12px;
+}
+.sfg-status-bar.show { display: flex; }
+.sfg-status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; animation: sfgPulse 1s infinite; }
+.sfg-status-dot.done { background: var(--green); animation: none; }
+.sfg-status-dot.error { background: var(--red); animation: none; }
+@keyframes sfgPulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(.8)} }
+.sfg-progress-wrap { display: none; margin-top: 16px; background: var(--surface2); border: 1px solid var(--border); height: 4px; border-radius: 2px; overflow: hidden; }
+.sfg-progress-wrap.show { display: block; }
+.sfg-progress-bar { height: 100%; background: var(--accent); width: 0%; transition: width 0.3s ease; }
+.sfg-output-section { display: none; margin-top: 32px; animation: sfgFadeUp 0.4s ease; }
+.sfg-output-section.show { display: block; }
+@keyframes sfgFadeUp { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+.sfg-output-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.sfg-output-label { font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--accent); }
+.sfg-output-stats { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted); }
+.sfg-output-box {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 2px; padding: 24px;
+  font-family: 'IBM Plex Mono', monospace; font-size: 12.5px; line-height: 1.8; white-space: pre-wrap;
+  word-break: break-word; max-height: 500px; overflow-y: auto; color: #c8c8c8;
+  scrollbar-width: thin; scrollbar-color: var(--accent) transparent;
+}
+.sfg-output-box::-webkit-scrollbar { width: 4px; }
+.sfg-output-box::-webkit-scrollbar-thumb { background: var(--accent); }
+.sfg-btn-row { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+.sfg-btn {
+  display: inline-flex; align-items: center; gap: 8px; padding: 12px 24px;
+  font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 500; letter-spacing: 0.5px;
+  border: none; cursor: pointer; transition: all 0.2s; border-radius: 2px; text-decoration: none;
+}
+.sfg-btn-primary { background: var(--accent); color: #000; }
+.sfg-btn-primary:hover { background: #ffd700; transform: translateY(-1px); box-shadow: 0 4px 20px rgba(245,197,24,0.3); }
+.sfg-btn-secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+.sfg-btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+.sfg-info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1px; background: var(--border); margin-top: 48px; border: 1px solid var(--border); }
+.sfg-info-card { background: var(--surface); padding: 20px; }
+.sfg-info-card-icon { font-size: 20px; margin-bottom: 8px; }
+.sfg-info-card-title { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+.sfg-info-card-desc { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.sfg-format-preview { margin-top: 32px; border: 1px solid var(--border); border-radius: 2px; overflow: hidden; }
+.sfg-format-preview-header {
+  background: var(--surface2); padding: 12px 16px; font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase;
+  border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px;
+}
+.sfg-format-preview-body { background: var(--surface); padding: 16px; font-family: 'IBM Plex Mono', monospace; font-size: 12px; line-height: 1.8; color: #aaa; }
+.sfg-hl-q { color: var(--accent); }
+.sfg-hl-ans { color: var(--green); }
+.sfg-hl-ex { color: #7dd3fc; }
+.sfg-hl-emoji { color: var(--accent2); }
+.sfg-footer { text-align: center; margin-top: 64px; padding-top: 32px; border-top: 1px solid var(--border); font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted); }
+.sfg-error-box { display: none; background: #1a0000; border: 1px solid var(--red); border-radius: 2px; padding: 16px 20px; margin-top: 16px; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--red); }
+.sfg-error-box.show { display: block; }
+
+/* ═══════════════════════════════ VAJIRAM STYLES ═══════════════════════════════ */
+#vaj-panel { max-width: 820px; margin: 0 auto; padding: 28px 20px; }
+.vaj-h1 { text-align: center; font-size: 1.65rem; font-weight: 700; color: #38bdf8; margin-bottom: 5px; letter-spacing: -0.02em; }
+.vaj-subtitle { text-align: center; font-size: 0.84rem; color: #64748b; margin-bottom: 30px; }
+.vaj-upload-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 22px; }
+@media(max-width:580px){ .vaj-upload-grid { grid-template-columns: 1fr; } }
+.vaj-upload-box {
+  background: #1e293b; border: 2px dashed #334155; border-radius: 14px; padding: 26px 20px;
+  text-align: center; cursor: pointer; transition: all 0.2s; display: block;
+}
+.vaj-upload-box:hover { border-color: #38bdf8; background: #1a2f46; }
+.vaj-upload-box.done { border-color: #22c55e; border-style: solid; background: #0d2616; }
+.vaj-upload-icon { font-size: 2.4rem; margin-bottom: 10px; display: block; }
+.vaj-upload-tag { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; display: inline-block; padding: 2px 10px; border-radius: 20px; margin-bottom: 8px; }
+.vaj-tag-test { background: #1e3a5f; color: #38bdf8; }
+.vaj-tag-sol  { background: #2d1e0f; color: #f59e0b; }
+.vaj-upload-title { font-size: 0.95rem; font-weight: 600; color: #e2e8f0; margin-bottom: 4px; }
+.vaj-upload-desc  { font-size: 0.76rem; color: #475569; }
+.vaj-upload-file-name { font-size: 0.76rem; color: #22c55e; margin-top: 8px; font-weight: 600; min-height: 14px; }
+.vaj-actions { text-align: center; margin-bottom: 18px; }
+.vaj-btn {
+  background: #0ea5e9; color: #fff; border: none; border-radius: 9px; padding: 12px 36px;
+  font-size: 1rem; font-weight: 700; cursor: pointer; transition: background 0.2s, transform 0.1s;
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.vaj-btn:hover:not(:disabled) { background: #0284c7; }
+.vaj-btn:active:not(:disabled) { transform: scale(0.98); }
+.vaj-btn:disabled { background: #1e293b; color: #475569; cursor: not-allowed; }
+.vaj-btn-dl { background: #15803d; margin-top: 14px; display: none; }
+.vaj-btn-dl:hover:not(:disabled) { background: #166534; }
+.vaj-progress-wrap { display: none; margin-bottom: 16px; }
+.vaj-progress-bar-bg { background: #1e293b; border-radius: 99px; height: 7px; overflow: hidden; margin-bottom: 8px; }
+.vaj-progress-bar-fill { height: 100%; background: linear-gradient(90deg, #0ea5e9, #38bdf8); border-radius: 99px; width: 0%; transition: width 0.4s ease; }
+.vaj-progress-text { font-size: 0.8rem; color: #64748b; text-align: center; }
+.vaj-error-box { background: #450a0a; border: 1px solid #991b1b; border-radius: 10px; padding: 14px 18px; font-size: 0.84rem; color: #fca5a5; margin-bottom: 14px; display: none; }
+.vaj-result-box { display: none; }
+.vaj-result-header { display: flex; justify-content: space-between; align-items: center; background: #0d2616; border: 1px solid #166534; border-radius: 10px 10px 0 0; padding: 11px 18px; }
+.vaj-result-title { font-size: 0.9rem; font-weight: 700; color: #22c55e; }
+.vaj-result-stats { font-size: 0.75rem; color: #4ade80; }
+.vaj-result-preview {
+  background: #080e1a; border: 1px solid #1e293b; border-top: none; border-radius: 0 0 10px 10px;
+  padding: 16px; max-height: 380px; overflow-y: auto; font-family: 'Consolas','Courier New',monospace;
+  font-size: 0.73rem; line-height: 1.65; color: #cbd5e1; white-space: pre-wrap; word-break: break-word;
+}
+.vaj-log-box {
+  background: #0f1a2a; border: 1px solid #1e293b; border-radius: 10px; padding: 10px 14px;
+  font-size: 0.73rem; color: #475569; max-height: 130px; overflow-y: auto; font-family: monospace;
+  margin-top: 14px; display: none;
+}
+.vaj-log-box div { margin-bottom: 2px; }
+.vaj-log-ok   { color: #22c55e !important; }
+.vaj-log-warn { color: #f59e0b !important; }
+.vaj-log-err  { color: #f87171 !important; }
+.vaj-format-hint {
+  background: #1e293b; border-radius: 12px; padding: 16px 20px; font-size: 0.77rem; color: #64748b;
+  line-height: 1.8; margin-top: 22px;
+}
+.vaj-format-hint b { color: #38bdf8; }
+.vaj-format-hint code { background: #0f172a; padding: 1px 5px; border-radius: 4px; font-family: monospace; color: #94a3b8; font-size: 0.78rem; }
+
+/* ═══════════════════════════════ VISION IAS STYLES ═══════════════════════════════ */
+#vis-panel {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 30px 16px;
+}
+.vis-hero { text-align: center; margin-bottom: 34px; }
+.vis-pill {
+  display: inline-block; background: rgba(99,102,241,.18); border: 1px solid rgba(99,102,241,.4);
+  border-radius: 99px; padding: 4px 16px; font-size: .72rem; letter-spacing: .1em;
+  text-transform: uppercase; color: #a5b4fc; margin-bottom: 12px;
+}
+.vis-hero h1 { font-size: 2rem; font-weight: 800; line-height: 1.15; }
+.vis-hero h1 .hl { background: linear-gradient(90deg,#818cf8,#38bdf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.vis-hero p { color: #64748b; font-size: .84rem; margin-top: 8px; }
+.vis-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; }
+@media(max-width:540px){ .vis-cards { grid-template-columns: 1fr; } }
+.vis-card {
+  background: rgba(255,255,255,.05); border: 2px dashed rgba(255,255,255,.1);
+  border-radius: 14px; padding: 24px 18px; text-align: center; cursor: pointer;
+  transition: border-color .2s,background .2s; display: block;
+}
+.vis-card:hover { border-color: #818cf8; background: rgba(129,140,248,.08); }
+.vis-card.ok { border-style: solid; border-color: #34d399; background: rgba(52,211,153,.05); }
+.vis-card .icon { font-size: 2rem; margin-bottom: 8px; display: block; }
+.vis-lbl { display: inline-block; font-size: .65rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; padding: 2px 10px; border-radius: 99px; margin-bottom: 6px; }
+.vis-lbl-t { background: rgba(99,102,241,.2); color: #c7d2fe; }
+.vis-lbl-s { background: rgba(251,191,36,.15); color: #fde68a; }
+.vis-ctitle { font-size: .92rem; font-weight: 700; color: #e2e8f0; }
+.vis-csub { font-size: .72rem; color: #475569; margin-top: 2px; }
+.vis-cfname { font-size: .72rem; color: #34d399; margin-top: 8px; min-height: 13px; font-weight: 600; }
+.vis-actions { text-align: center; margin-bottom: 18px; }
+.vis-btn { border: none; border-radius: 10px; padding: 13px 36px; font-size: .95rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: filter .18s,transform .12s; }
+.vis-btn:hover:not(:disabled) { filter: brightness(1.12); }
+.vis-btn:active:not(:disabled) { transform: scale(.97); }
+.vis-btn:disabled { background: rgba(255,255,255,.06); color: #374151; cursor: not-allowed; }
+.vis-btn-main { background: linear-gradient(135deg,#4f46e5,#7c3aed); color: #fff; }
+.vis-btn-dl { background: linear-gradient(135deg,#059669,#0d9488); color: #fff; display: none; margin-top: 12px; }
+.vis-prog-box { display: none; margin-bottom: 14px; }
+.vis-prog-bar { background: rgba(255,255,255,.07); border-radius: 99px; height: 7px; overflow: hidden; margin-bottom: 7px; }
+.vis-prog-fill { height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg,#4f46e5,#38bdf8); transition: width .3s; }
+.vis-prog-txt { font-size: .76rem; color: #64748b; text-align: center; }
+.vis-err { background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.3); border-radius: 10px; padding: 13px 16px; font-size: .82rem; color: #fca5a5; margin-bottom: 12px; display: none; }
+.vis-out-wrap { display: none; margin-bottom: 14px; }
+.vis-out-head { background: rgba(52,211,153,.08); border: 1px solid rgba(52,211,153,.25); border-radius: 12px 12px 0 0; padding: 11px 18px; display: flex; justify-content: space-between; align-items: center; }
+.vis-out-title { font-size: .86rem; font-weight: 700; color: #34d399; }
+.vis-out-stat { font-size: .72rem; color: #6ee7b7; }
+.vis-out-pre { background: #060b14; border: 1px solid rgba(255,255,255,.06); border-top: none; border-radius: 0 0 12px 12px; padding: 16px; max-height: 420px; overflow-y: auto; font-family: 'Consolas','Courier New',monospace; font-size: .71rem; line-height: 1.75; color: #94a3b8; white-space: pre-wrap; word-break: break-word; }
+.vis-logs { background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.05); border-radius: 10px; padding: 9px 13px; max-height: 130px; overflow-y: auto; font-family: monospace; font-size: .7rem; color: #374151; margin-top: 12px; display: none; }
+.vis-logs div { margin-bottom: 2px; }
+.vis-lo { color: #34d399; } .vis-lw { color: #fbbf24; } .vis-le { color: #f87171; }
+.vis-guide { background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.06); border-radius: 12px; padding: 16px 20px; font-size: .76rem; color: #475569; line-height: 1.9; margin-top: 20px; }
+.vis-guide b { color: #818cf8; }
+.vis-guide code { background: rgba(0,0,0,.45); padding: 1px 6px; border-radius: 4px; color: #7dd3fc; font-family: monospace; font-size: .74rem; }
+
+input[type=file] { display: none; }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════ TAB BAR ═══════════════════════ -->
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="switchTab('sfg')">📄 SFG / ForumIAS</button>
+  <button class="tab-btn" onclick="switchTab('vaj')">📋 Vajiram &amp; Ravi</button>
+  <button class="tab-btn" onclick="switchTab('vis')">🎯 VisionIAS</button>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     TAB 1 — SFG / ForumIAS (single PDF)
+══════════════════════════════════════════════════════════════════════ -->
+<div class="tab-content active" id="tab-sfg">
+<div id="sfg-panel">
+
+  <header class="sfg-header">
+    <div class="sfg-badge">ForumIAS Format Converter</div>
+    <h1>PDF <span>→</span> TXT</h1>
+    <p class="sfg-subtitle">Upload a test PDF · Get structured .txt output instantly</p>
+  </header>
+
+  <div class="sfg-upload-zone" id="sfgUploadZone">
+    <span class="sfg-upload-icon">📄</span>
+    <div class="sfg-upload-title">Drop your PDF here or click to browse</div>
+    <div class="sfg-upload-sub">Supports ForumIAS SFG / Level test PDFs · Any page count</div>
+    <input type="file" id="sfgFileInput" accept=".pdf">
+  </div>
+
+  <div class="sfg-status-bar" id="sfgStatusBar">
+    <div class="sfg-status-dot" id="sfgStatusDot"></div>
+    <span id="sfgStatusText">Processing...</span>
+  </div>
+
+  <div class="sfg-progress-wrap" id="sfgProgressWrap">
+    <div class="sfg-progress-bar" id="sfgProgressBar"></div>
+  </div>
+
+  <div class="sfg-error-box" id="sfgErrorBox"></div>
+
+  <div class="sfg-output-section" id="sfgOutputSection">
+    <div class="sfg-output-header">
+      <span class="sfg-output-label">▸ Output Preview</span>
+      <span class="sfg-output-stats" id="sfgOutputStats"></span>
+    </div>
+    <div class="sfg-output-box" id="sfgOutputBox"></div>
+    <div class="sfg-btn-row">
+      <button class="sfg-btn sfg-btn-primary" id="sfgDownloadBtn">⬇ Download .txt</button>
+      <button class="sfg-btn sfg-btn-secondary" id="sfgCopyBtn">⧉ Copy to Clipboard</button>
+      <button class="sfg-btn sfg-btn-secondary" id="sfgResetBtn">↺ Convert Another</button>
+    </div>
+  </div>
+
+  <div class="sfg-format-preview">
+    <div class="sfg-format-preview-header"><span>●</span> Output Format Structure</div>
+    <div class="sfg-format-preview-body">
+<span class="sfg-hl-q">Q1. Consider the following statements:</span>
+1. Statement one text here
+2. Statement two text here
+Which of the statements given above is/are correct?
+<span class="sfg-hl-emoji">😂</span>
+Option A
+<span class="sfg-hl-ans">Option B ✅</span>
+Option C
+Option D
+<span class="sfg-hl-ex">Ex: Full explanation text from the PDF, preserving all details...</span>
+
+<span class="sfg-hl-q">Q2. With reference to...</span>
+...
+    </div>
+  </div>
+
+  <div class="sfg-info-grid">
+    <div class="sfg-info-card">
+      <div class="sfg-info-card-icon">🔍</div>
+      <div class="sfg-info-card-title">Smart Extraction</div>
+      <div class="sfg-info-card-desc">Parses questions, options, answers & explanations from any ForumIAS PDF layout</div>
+    </div>
+    <div class="sfg-info-card">
+      <div class="sfg-info-card-icon">✅</div>
+      <div class="sfg-info-card-title">Correct Answer Marked</div>
+      <div class="sfg-info-card-desc">Correct option is automatically tagged with ✅ based on the Ans) field</div>
+    </div>
+    <div class="sfg-info-card">
+      <div class="sfg-info-card-icon">😂</div>
+      <div class="sfg-info-card-title">Emoji Separator</div>
+      <div class="sfg-info-card-desc">😂 emoji placed between question and options exactly as per format</div>
+    </div>
+    <div class="sfg-info-card">
+      <div class="sfg-info-card-icon">⬇</div>
+      <div class="sfg-info-card-title">One-Click Download</div>
+      <div class="sfg-info-card-desc">Download the formatted .txt file instantly, ready to use</div>
+    </div>
+  </div>
+
+  <footer class="sfg-footer">
+    ForumIAS PDF → TXT Converter &nbsp;|&nbsp; Processes locally in your browser &nbsp;|&nbsp; No data uploaded to any server
+  </footer>
+
+</div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     TAB 2 — Vajiram & Ravi (Test PDF + Solution PDF)
+══════════════════════════════════════════════════════════════════════ -->
+<div class="tab-content" id="tab-vaj">
+<div id="vaj-panel">
+
+  <h1 class="vaj-h1">📄 Vajiram &amp; Ravi — PDF Quiz → TXT Converter</h1>
+  <p class="vaj-subtitle">Upload Test PDF (questions) + Solution PDF (answers &amp; explanations) to generate formatted .txt</p>
+
+  <div class="vaj-upload-grid">
+    <label class="vaj-upload-box" id="vajTestBox" for="vajTestInput">
+      <span class="vaj-upload-icon">📋</span>
+      <span class="vaj-upload-tag vaj-tag-test">Test PDF</span>
+      <div class="vaj-upload-title">Question Booklet</div>
+      <div class="vaj-upload-desc">The PDF containing questions (a), (b), (c), (d)</div>
+      <div class="vaj-upload-file-name" id="vajTestFileName">Click to select PDF</div>
+      <input type="file" id="vajTestInput" accept=".pdf">
+    </label>
+    <label class="vaj-upload-box" id="vajSolBox" for="vajSolInput">
+      <span class="vaj-upload-icon">💡</span>
+      <span class="vaj-upload-tag vaj-tag-sol">Solution PDF</span>
+      <div class="vaj-upload-title">Answer Key + Explanations</div>
+      <div class="vaj-upload-desc">PDF with answer key and detailed explanations</div>
+      <div class="vaj-upload-file-name" id="vajSolFileName">Click to select PDF</div>
+      <input type="file" id="vajSolInput" accept=".pdf">
+    </label>
+  </div>
+
+  <div class="vaj-progress-wrap" id="vajProgressWrap">
+    <div class="vaj-progress-bar-bg"><div class="vaj-progress-bar-fill" id="vajProgressFill"></div></div>
+    <div class="vaj-progress-text" id="vajProgressText">Processing...</div>
+  </div>
+
+  <div class="vaj-error-box" id="vajErrorBox"></div>
+
+  <div class="vaj-actions">
+    <button class="vaj-btn" id="vajConvertBtn" disabled onclick="vajStartConvert()">⚙️ Convert to TXT</button>
+    <br>
+    <button class="vaj-btn vaj-btn-dl" id="vajDownloadBtn" onclick="vajDownloadTxt()">⬇️ Download .txt File</button>
+  </div>
+
+  <div class="vaj-result-box" id="vajResultBox">
+    <div class="vaj-result-header">
+      <span class="vaj-result-title">✅ Conversion Complete</span>
+      <span class="vaj-result-stats" id="vajResultStats"></span>
+    </div>
+    <div class="vaj-result-preview" id="vajResultPreview"></div>
+  </div>
+
+  <div class="vaj-log-box" id="vajLogBox"></div>
+
+  <div class="vaj-format-hint">
+    <b>Output Format (matches REQUIRED.txt exactly):</b><br>
+    <code>Q1. Question text</code><br>
+    <code>1. Statement one</code><br>
+    <code>Which of the statements...</code><br>
+    <code>😂</code><br>
+    <code>Option A</code><br>
+    <code>Option B ✅</code>  ← correct answer<br>
+    <code>Option C</code><br>
+    <code>Option D</code><br>
+    <code>Ex: Full explanation from Solution PDF...</code><br><br>
+    <b>Note:</b> Headers, footers, cover pages, and instruction pages are automatically removed. Roman numerals (I, II, III) in statements are preserved as-is.
+  </div>
+
+</div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     TAB 3 — VisionIAS (Test PDF + Solution PDF)
+══════════════════════════════════════════════════════════════════════ -->
+<div class="tab-content" id="tab-vis">
+<div id="vis-panel">
+
+  <div class="vis-hero">
+    <div class="vis-pill">🎯 VisionIAS Format</div>
+    <h1>PDF Quiz <span class="hl">→ TXT</span> Converter</h1>
+    <p>Upload VisionIAS Test PDF + Solution PDF · Get perfectly formatted .txt output</p>
+  </div>
+
+  <div class="vis-cards">
+    <label class="vis-card" id="visCardT" for="visInpT">
+      <span class="icon">📋</span>
+      <span class="vis-lbl vis-lbl-t">Test PDF</span>
+      <div class="vis-ctitle">Question Booklet</div>
+      <div class="vis-csub">2-column · (a)(b)(c)(d) options</div>
+      <div class="vis-cfname" id="visFnT">Click to choose file</div>
+      <input type="file" id="visInpT" accept=".pdf">
+    </label>
+    <label class="vis-card" id="visCardS" for="visInpS">
+      <span class="icon">💡</span>
+      <span class="vis-lbl vis-lbl-s">Solution PDF</span>
+      <div class="vis-ctitle">Answers &amp; Explanations</div>
+      <div class="vis-csub">Q 1.A / Q 2.D answer format</div>
+      <div class="vis-cfname" id="visFnS">Click to choose file</div>
+      <input type="file" id="visInpS" accept=".pdf">
+    </label>
+  </div>
+
+  <div class="vis-prog-box" id="visProgBox">
+    <div class="vis-prog-bar"><div class="vis-prog-fill" id="visProgFill"></div></div>
+    <div class="vis-prog-txt" id="visProgTxt">Processing…</div>
+  </div>
+  <div class="vis-err" id="visErrBox"></div>
+
+  <div class="vis-actions">
+    <button class="vis-btn vis-btn-main" id="visCvtBtn" disabled onclick="visRun()">⚙️ Convert to TXT</button>
+    <br>
+    <button class="vis-btn vis-btn-dl" id="visDlBtn" onclick="visDl()">⬇️ Download .txt File</button>
+  </div>
+
+  <div class="vis-out-wrap" id="visOutWrap">
+    <div class="vis-out-head">
+      <span class="vis-out-title">✅ Conversion Complete</span>
+      <span class="vis-out-stat" id="visOutStat"></span>
+    </div>
+    <div class="vis-out-pre" id="visOutPre"></div>
+  </div>
+  <div class="vis-logs" id="visLogBox"></div>
+
+  <div class="vis-guide">
+    <b>Output format:</b><br>
+    <code>Q1. Question text here</code><br>
+    <code>1. Statement one.</code><br>
+    <code>Which of the statements given above is/are correct?</code><br>
+    <code>😂</code><br>
+    <code>Option A ✅</code> ← correct answer<br>
+    <code>Option B</code> / <code>Option C</code> / <code>Option D</code><br>
+    <code>Ex: Explanation from Solution PDF…</code>
+  </div>
+
+</div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     SHARED SCRIPT — pdfjs worker init + tab switching
+══════════════════════════════════════════════════════════════════════ -->
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach((b,i)=>{
+    b.classList.toggle('active', ['sfg','vaj','vis'][i]===name);
+  });
+  document.querySelectorAll('.tab-content').forEach(c=>{
+    c.classList.toggle('active', c.id==='tab-'+name);
+  });
+}
+</script>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     SFG SCRIPT (ForumIAS single-PDF logic)
+══════════════════════════════════════════════════════════════════════ -->
+<script>
+(function(){
+const uploadZone  = document.getElementById('sfgUploadZone');
+const fileInput   = document.getElementById('sfgFileInput');
+const statusBar   = document.getElementById('sfgStatusBar');
+const statusDot   = document.getElementById('sfgStatusDot');
+const statusText  = document.getElementById('sfgStatusText');
+const progressWrap= document.getElementById('sfgProgressWrap');
+const progressBar = document.getElementById('sfgProgressBar');
+const outputSection=document.getElementById('sfgOutputSection');
+const outputBox   = document.getElementById('sfgOutputBox');
+const outputStats = document.getElementById('sfgOutputStats');
+const downloadBtn = document.getElementById('sfgDownloadBtn');
+const copyBtn     = document.getElementById('sfgCopyBtn');
+const resetBtn    = document.getElementById('sfgResetBtn');
+const errorBox    = document.getElementById('sfgErrorBox');
+
+let currentOutput = '';
+let currentFilename = '';
+
+uploadZone.addEventListener('click', () => fileInput.click());
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file && file.type === 'application/pdf') sfgProcessFile(file);
+  else sfgShowError('Please drop a valid PDF file.');
+});
+fileInput.addEventListener('change', e => {
+  if (e.target.files[0]) sfgProcessFile(e.target.files[0]);
+});
+
+function sfgShowStatus(msg, state='loading'){
+  statusBar.classList.add('show');
+  statusText.textContent = msg;
+  statusDot.className = 'sfg-status-dot' + (state==='done'?' done':state==='error'?' error':'');
+}
+function sfgShowError(msg){
+  errorBox.textContent = '⚠ ' + msg;
+  errorBox.classList.add('show');
+  sfgShowStatus('Error encountered','error');
+  progressWrap.classList.remove('show');
+}
+function sfgSetProgress(pct){
+  progressWrap.classList.add('show');
+  progressBar.style.width = pct + '%';
+}
+
+async function sfgProcessFile(file){
+  errorBox.classList.remove('show');
+  outputSection.classList.remove('show');
+  currentFilename = file.name.replace(/\.pdf$/i,'');
+  sfgShowStatus('Loading PDF: '+file.name);
+  sfgSetProgress(5);
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({data:arrayBuffer}).promise;
+    const totalPages = pdf.numPages;
+    sfgShowStatus(`Extracting text from ${totalPages} pages...`);
+    let fullText = '';
+    for(let i=1;i<=totalPages;i++){
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      const lines=[]; let lastY=null, lineText='';
+      for(const item of content.items){
+        if(lastY!==null && Math.abs(item.transform[5]-lastY)>3){
+          if(lineText.trim()) lines.push(lineText.trim());
+          lineText='';
+        }
+        lineText+=item.str+' ';
+        lastY=item.transform[5];
+      }
+      if(lineText.trim()) lines.push(lineText.trim());
+      fullText+=lines.join('\n')+'\n';
+      sfgSetProgress(5+Math.round((i/totalPages)*60));
+    }
+    sfgShowStatus('Parsing questions and formatting output...');
+    sfgSetProgress(70);
+    const formatted = sfgParseAndFormat(fullText);
+    sfgSetProgress(95);
+    sfgShowStatus(`Done! Extracted ${sfgCountQuestions(formatted)} questions.`,'done');
+    sfgSetProgress(100);
+    currentOutput = formatted;
+    const lines = formatted.split('\n').length;
+    const qs = sfgCountQuestions(formatted);
+    outputStats.textContent = `${qs} questions · ${lines} lines · ${(new Blob([formatted]).size/1024).toFixed(1)} KB`;
+    outputBox.textContent = formatted;
+    outputSection.classList.add('show');
+  } catch(err){
+    sfgShowError('Failed to process PDF: '+err.message);
+    console.error(err);
+  }
+}
+
+function sfgCountQuestions(text){ return (text.match(/^Q\d+\./gm)||[]).length; }
+
+function sfgParseAndFormat(rawText){
+  const lines = rawText.split('\n').map(l=>l.trim()).filter(l=>l.length>0);
+  const cleanLines = lines.filter(l=>{
+    if(/^Forum Learning Centre/.test(l)) return false;
+    if(/^9311740400/.test(l)) return false;
+    if(/^https?:\/\//.test(l)&&l.length<80) return false;
+    if(/^\[\d+\]$/.test(l)) return false;
+    if(/^SFG 20\d\d \| Level/.test(l)) return false;
+    return true;
+  });
+  const output=[];
+  let i=0, qNumber=0;
+  while(i<cleanLines.length){
+    const line=cleanLines[i];
+    const qMatch=line.match(/^Q\.?\s*(\d+)\s*\)/i);
+    if(qMatch){
+      qNumber++;
+      let qText=line.replace(/^Q\.?\s*\d+\s*\)\s*/i,'').trim();
+      i++;
+      while(i<cleanLines.length){
+        const next=cleanLines[i];
+        if(/^[a-d]\s*\)/i.test(next)||/^Ans\s*\)/i.test(next)||/^Q\.?\s*\d+\s*\)/i.test(next)) break;
+        qText+='\n'+next; i++;
+      }
+      const options=[];
+      while(i<cleanLines.length&&/^[a-d]\s*\)/i.test(cleanLines[i])){
+        options.push(cleanLines[i].replace(/^([a-d])\s*\)/i,(m,g)=>g.toLowerCase()+')').trim()); i++;
+      }
+      let ansLetter='';
+      while(i<cleanLines.length){
+        const cur=cleanLines[i];
+        if(/^Ans\s*\)\s*[a-d]/i.test(cur)){
+          const m=cur.match(/^Ans\s*\)\s*([a-d])/i);
+          if(m) ansLetter=m[1].toLowerCase();
+          i++; break;
+        }
+        if(/^Q\.?\s*\d+\s*\)/i.test(cur)) break;
+        i++;
+      }
+      let expStarted=false, expBuffer=[];
+      while(i<cleanLines.length){
+        const cur=cleanLines[i];
+        if(/^Q\.?\s*\d+\s*\)/i.test(cur)) break;
+        if(/^Source\s*[:\)]/i.test(cur)){i++;continue;}
+        if(/^Subject\s*[:\)]/i.test(cur)){i++;continue;}
+        if(/^Topic\s*[:\)]/i.test(cur)){i++;continue;}
+        if(/^Subtopic\s*[:\)]/i.test(cur)){i++;continue;}
+        if(/^Ans\s*\)/i.test(cur)){i++;continue;}
+        if(/^Exp\s*\)\s*Option\s+[a-d]\s+is\s+the\s+correct/i.test(cur)){expStarted=true;i++;continue;}
+        if(expStarted||expBuffer.length>0||/^(Statement|The |Under |As |In |According|Note|For |Both |Option |When |This |It |A |An |Each |Every |With |Since |While |If |Because)/i.test(cur)){
+          expStarted=true; expBuffer.push(cur);
+        } else if(/^Exp\s*\)/i.test(cur)){ expStarted=true; }
+        i++;
+      }
+      const expText=expBuffer.join(' ').replace(/\*\*/g,'').replace(/\s+/g,' ').trim();
+      if(options.length===0&&qText.trim().length<5) continue;
+      output.push(`Q${qNumber}. ${qText.trim()}`);
+      output.push('😂');
+      for(const opt of options){
+        const optLetter=opt[0].toLowerCase();
+        const optText=opt.replace(/^[a-d]\)\s*/i,'').trim();
+        output.push(ansLetter&&optLetter===ansLetter?`${optText} ✅`:optText);
+      }
+      if(expText) output.push(`Ex: ${expText}`);
+      output.push('');
+      continue;
+    }
+    i++;
+  }
+  if(qNumber<3) return sfgFallbackParse(rawText);
+  return output.join('\n');
+}
+
+function sfgFallbackParse(rawText){
+  const lines=rawText.split('\n').map(l=>l.trim()).filter(l=>l);
+  const output=[]; let qNum=0,i=0;
+  while(i<lines.length){
+    const l=lines[i];
+    if(/^Q\.?\s*\d+\s*\)/.test(l)){
+      qNum++;
+      let rawBlock=[l]; i++;
+      while(i<lines.length&&!/^Q\.?\s*\d+\s*\)/.test(lines[i])){ rawBlock.push(lines[i]); i++; }
+      let optStart=-1;
+      for(let j=0;j<rawBlock.length;j++){ if(/^a\s*\)/i.test(rawBlock[j])){ optStart=j; break; } }
+      let qText=rawBlock[0].replace(/^Q\.?\s*\d+\s*\)\s*/i,'').trim();
+      if(optStart>1) qText=rawBlock.slice(0,optStart).join('\n').replace(/^Q\.?\s*\d+\s*\)\s*/i,'').trim();
+      const opts=[];
+      if(optStart>=0){ for(let j=optStart;j<rawBlock.length;j++){ if(/^[a-d]\s*\)/i.test(rawBlock[j])) opts.push(rawBlock[j]); } }
+      const ansLine=rawBlock.find(x=>/^Ans\s*\)\s*[a-d]/i.test(x));
+      const ansMatch=ansLine?ansLine.match(/^Ans\s*\)\s*([a-d])/i):null;
+      const ans=ansMatch?ansMatch[1].toLowerCase():'';
+      const expStart=rawBlock.findIndex(x=>/^Exp\s*\)/.test(x));
+      let expText='';
+      if(expStart>=0){
+        expText=rawBlock.slice(expStart+1).filter(x=>
+          !/^Source\s*[:)]/i.test(x)&&!/^Subject\s*[:)]/i.test(x)&&
+          !/^Topic\s*[:)]/i.test(x)&&!/^Subtopic\s*[:)]/i.test(x)&&
+          !/^https?:\/\//i.test(x)&&!/^9311/.test(x)&&
+          !/^Forum Learning/.test(x)&&!/^\[\d+\]$/.test(x)
+        ).join(' ').replace(/\s+/g,' ').trim();
+      }
+      output.push(`Q${qNum}. ${qText}`);
+      output.push('😂');
+      for(const opt of opts){
+        const letter=opt.match(/^([a-d])\s*\)/i)?.[1]?.toLowerCase()||'';
+        const text=opt.replace(/^[a-d]\s*\)\s*/i,'').trim();
+        output.push(ans&&letter===ans?`${text} ✅`:text);
+      }
+      if(expText) output.push(`Ex: ${expText}`);
+      output.push('');
+      continue;
+    }
+    i++;
+  }
+  return output.join('\n');
+}
+
+downloadBtn.addEventListener('click',()=>{
+  if(!currentOutput) return;
+  const blob=new Blob([currentOutput],{type:'text/plain;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url;
+  a.download=(currentFilename||'converted')+'_formatted.txt'; a.click(); URL.revokeObjectURL(url);
+});
+copyBtn.addEventListener('click',async()=>{
+  if(!currentOutput) return;
+  await navigator.clipboard.writeText(currentOutput);
+  copyBtn.textContent='✓ Copied!';
+  setTimeout(()=>{copyBtn.textContent='⧉ Copy to Clipboard';},2000);
+});
+resetBtn.addEventListener('click',()=>{
+  fileInput.value=''; currentOutput='';
+  statusBar.classList.remove('show'); progressWrap.classList.remove('show');
+  progressBar.style.width='0%'; outputSection.classList.remove('show');
+  errorBox.classList.remove('show'); outputBox.textContent='';
+});
+})();
+</script>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     VAJIRAM & RAVI SCRIPT
+══════════════════════════════════════════════════════════════════════ -->
+<script>
+(function(){
+let vajTestFile=null, vajSolFile=null, vajOutputText='';
+
+document.getElementById('vajTestInput').addEventListener('change',function(e){
+  vajTestFile=e.target.files[0];
+  document.getElementById('vajTestFileName').textContent=vajTestFile?'✓ '+vajTestFile.name:'Click to select PDF';
+  document.getElementById('vajTestBox').classList.toggle('done',!!vajTestFile);
+  vajCheckReady();
+});
+document.getElementById('vajSolInput').addEventListener('change',function(e){
+  vajSolFile=e.target.files[0];
+  document.getElementById('vajSolFileName').textContent=vajSolFile?'✓ '+vajSolFile.name:'Click to select PDF';
+  document.getElementById('vajSolBox').classList.toggle('done',!!vajSolFile);
+  vajCheckReady();
+});
+function vajCheckReady(){ document.getElementById('vajConvertBtn').disabled=!(vajTestFile&&vajSolFile); }
+
+function vajLog(msg,type=''){
+  const lb=document.getElementById('vajLogBox'); lb.style.display='block';
+  const d=document.createElement('div');
+  d.className=type?'vaj-log-'+type:''; d.textContent=msg;
+  lb.appendChild(d); lb.scrollTop=lb.scrollHeight;
+}
+function vajSetProgress(pct,txt){
+  document.getElementById('vajProgressFill').style.width=pct+'%';
+  document.getElementById('vajProgressText').textContent=txt;
+}
+function vajShowError(msg){
+  const eb=document.getElementById('vajErrorBox'); eb.style.display='block'; eb.innerHTML='⚠️ '+msg;
+}
+
+async function vajExtractPages(file){
+  const ab=await file.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:ab}).promise;
+  const pages=[];
+  for(let p=1;p<=pdf.numPages;p++){
+    const page=await pdf.getPage(p);
+    const vp=page.getViewport({scale:1});
+    const tc=await page.getTextContent();
+    const items=tc.items.filter(it=>it.str&&it.str.trim()).map(it=>({
+      text:it.str, x:Math.round(it.transform[4]), y:Math.round(vp.height-it.transform[5]),
+      w:Math.round(it.width), h:Math.round(it.height)
+    }));
+    pages.push({items,width:vp.width,height:vp.height,num:p});
+  }
+  return pages;
+}
+
+function vajToLines(items,yTol=5){
+  if(!items.length) return [];
+  const sorted=[...items].sort((a,b)=>a.y-b.y||a.x-b.x);
+  const groups=[]; let cur=[sorted[0]];
+  for(let i=1;i<sorted.length;i++){
+    if(Math.abs(sorted[i].y-cur[0].y)<=yTol) cur.push(sorted[i]);
+    else{ groups.push(cur); cur=[sorted[i]]; }
+  }
+  groups.push(cur);
+  return groups.map(g=>({
+    y:g[0].y, x:Math.min(...g.map(i=>i.x)),
+    text:g.sort((a,b)=>a.x-b.x).map(i=>i.text).join(' ').replace(/\s{2,}/g,' ').trim()
+  })).filter(l=>l.text.length>0);
+}
+
+const VAJ_HF_RE=[
+  /vajiram\s*(&|and)\s*ravi/i,/prelims\s*test\s*series/i,/full\s*length\s*test/i,
+  /test\s*booklet/i,/maximum\s*marks/i,/time\s*allowed/i,/do\s*not\s*open/i,
+  /commencement\s*of\s*the\s*examination/i,/unprinted\s*or\s*torn/i,
+  /candidate.s\s*responsibility/i,/roll\s*number/i,/omr\s*answer/i,
+  /answer\s*sheet/i,/penalty\s*for\s*wrong/i,/wrong\s*answers\s*marked/i,
+  /alternatives\s*for\s*the\s*answer/i,/question\s*is\s*left\s*blank/i,
+  /test\s*booklet\s*contains\s*\d+/i,/^r\d{4}$/i,/^\d{1,3}$/
+];
+function vajIsHF(text){ return VAJ_HF_RE.some(r=>r.test(text.trim())); }
+function vajIsCoverPage(lines){
+  const joined=lines.map(l=>l.text).join(' ');
+  return !/\(a\)/i.test(joined)&&!/\(b\)/i.test(joined);
+}
+
+function vajParseTestPages(pages){
+  const questions={};
+  for(const page of pages){
+    const allLines=vajToLines(page.items);
+    const cleaned=allLines.filter(l=>!vajIsHF(l.text));
+    if(vajIsCoverPage(cleaned)){ vajLog(`  Page ${page.num}: skipped (cover/instructions)`,'warn'); continue; }
+    const midX=page.width/2;
+    const leftItems=page.items.filter(i=>i.x<midX-30);
+    const rightItems=page.items.filter(i=>i.x>=midX-30);
+    const isTwoCols=leftItems.length>8&&rightItems.length>8;
+    let pageText;
+    if(isTwoCols){
+      const lLines=vajToLines(leftItems).filter(l=>!vajIsHF(l.text));
+      const rLines=vajToLines(rightItems).filter(l=>!vajIsHF(l.text));
+      pageText=lLines.map(l=>l.text).join('\n')+'\n'+rLines.map(l=>l.text).join('\n');
+    } else { pageText=cleaned.map(l=>l.text).join('\n'); }
+    vajParseQuestionsFromText(pageText,questions);
+  }
+  return questions;
+}
+
+function vajParseQuestionsFromText(rawText,qMap){
+  const lines=rawText.split('\n').map(l=>l.trim()).filter(l=>l.length>0);
+  let curNum=null,body=[],opts=[],inOpts=false;
+  function flush(){
+    if(curNum===null) return;
+    if(opts.length>=2){
+      if(!qMap[curNum]) qMap[curNum]={num:curNum,bodyLines:[...body],options:[...opts]};
+      else{ const e=qMap[curNum]; if(e.options.length<opts.length) qMap[curNum]={num:curNum,bodyLines:[...body],options:[...opts]}; }
+    }
+    curNum=null; body=[]; opts=[]; inOpts=false;
+  }
+  for(let i=0;i<lines.length;i++){
+    const line=lines[i];
+    const optM=line.match(/^\(([a-d])\)\s+(.+)$/i);
+    if(optM&&curNum!==null){ inOpts=true; opts.push({letter:optM[1].toLowerCase(),text:optM[2].trim()}); continue; }
+    const qM=line.match(/^(\d{1,3})\.\s{1,6}(.+)$/);
+    if(qM){
+      const n=parseInt(qM[1]);
+      if(n>=1&&n<=100){
+        const isSub=(curNum!==null&&!inOpts&&n!==curNum+1&&n<=6);
+        if(!isSub||curNum===null){ flush(); curNum=n; body=[qM[2].trim()]; opts=[]; inOpts=false; continue; }
+      }
+    }
+    if(inOpts&&opts.length>0&&curNum!==null){
+      if(!line.match(/^\(([a-d])\)/i)) opts[opts.length-1].text+=' '+line;
+      continue;
+    }
+    if(curNum!==null&&!inOpts) body.push(line);
+  }
+  flush();
+}
+
+function vajParseSolutionPdf(pages){
+  const answers={},explanations={};
+  const allText=pages.map(page=>{
+    const lines=vajToLines(page.items).filter(l=>!vajIsHF(l.text));
+    return lines.map(l=>l.text).join('\n');
+  }).join('\n');
+  const ansRe=/\b(\d{1,3})\.\s*\(([a-d])\)/gi; let m;
+  while((m=ansRe.exec(allText))!==null){ const n=parseInt(m[1]); if(n>=1&&n<=100) answers[n]=m[2].toLowerCase(); }
+  vajLog(`  Answer key: ${Object.keys(answers).length} entries`,'ok');
+  const re2=/\nQ(\d{1,3})\.\s*\n/g; const blockStarts=[];
+  while((m=re2.exec(allText))!==null) blockStarts.push({num:parseInt(m[1]),start:m.index+m[0].length});
+  for(let bi=0;bi<blockStarts.length;bi++){
+    const{num,start}=blockStarts[bi];
+    const end=bi+1<blockStarts.length?blockStarts[bi+1].start:allText.length;
+    explanations[num]=vajCleanExplanation(allText.slice(start,end));
+  }
+  vajLog(`  Explanations: ${Object.keys(explanations).length} entries`,'ok');
+  return{answers,explanations};
+}
+
+function vajCleanExplanation(raw){
+  let text=raw;
+  text=text.replace(/^Answer\s*:\s*[a-d]\s*$/gmi,'');
+  text=text.replace(/^Explanation\s*:\s*$/gmi,'');
+  text=text.replace(/Therefore[,\s]+option\s*\([a-d]\)\s*is\s*the\s*correct\s*answer\.?[^\n]*/gi,'');
+  text=text.replace(/So[,\s]+option\s*\([a-d]\)\s*is\s*the\s*correct\s*answer\.?[^\n]*/gi,'');
+  text=text.replace(/Therefore[,\s]+the\s*correct\s*answer[^\n]*/gi,'');
+  text=text.replace(/Relevance\s*:[^\n]*/gi,'');
+  text=text.replace(/^(?:Source|Ref|Reference)\s*:[^\n]*/gmi,'');
+  text=text.replace(/^[\s]*[●○•▪◆▸▹→\-–—]+\s*/gm,'');
+  text=text.replace(/^\s+[●○•▪]+\s*/gm,' ');
+  text=text.replace(/^Q\d{1,3}\.\s*/gm,'');
+  const lines=text.split('\n').map(l=>l.trim()).filter(l=>l.length>2);
+  let result='';
+  for(const line of lines){
+    if(result.length===0){ result=line; }
+    else{ result+=' '+line; }
+  }
+  return result.replace(/\s{2,}/g,' ').replace(/\.\s*\./g,'.').trim();
+}
+
+function vajConvertRomanSubStatements(line){
+  return line.replace(/^(I{1,3}|IV|V?I{0,3}|IX|XI{0,3})\.\s+/,(m,roman)=>{
+    const map={I:1,II:2,III:3,IV:4,V:5,VI:6,VII:7,VIII:8,IX:9,X:10,XI:11,XII:12};
+    const n=map[roman.toUpperCase()]; return n?n+'. ':m;
+  });
+}
+
+function vajSmartJoinBodyLines(rawLines){
+  const lines=rawLines.map(l=>vajConvertRomanSubStatements(l.trim())).filter(l=>l.length>0);
+  if(!lines.length) return [];
+  const NEW_LINE_RE=[
+    /^\d{1,2}\.\s+\S/,
+    /^Statement\s+[IVXLC]+\s*:/i,
+    /^(Which|How\s+many|How\s+|What|Select|Arrange|In\s+how|Who\s+|Where\s+|Among\s+|Identify|Of\s+the|With\s+reference|With\s+regard|Consider|Regarding|As\s+per|According\s+to)/i
+  ];
+  function isNewLine(line,isFirst){ if(isFirst) return true; return NEW_LINE_RE.some(r=>r.test(line)); }
+  const result=[]; let cur='';
+  for(let i=0;i<lines.length;i++){
+    const line=lines[i];
+    if(isNewLine(line,i===0)){ if(cur) result.push(cur.replace(/\s{2,}/g,' ').trim()); cur=line; }
+    else { cur=(cur+' '+line).replace(/\s{2,}/g,' '); }
+  }
+  if(cur) result.push(cur.replace(/\s{2,}/g,' ').trim());
+  return result;
+}
+
+function vajBuildOutput(questions,answers,explanations){
+  const nums=Object.keys(questions).map(Number).sort((a,b)=>a-b);
+  const out=[]; let matched=0,noAns=0,noExpl=0;
+  for(const num of nums){
+    const q=questions[num];
+    const ansLetter=answers[num];
+    const expl=explanations[num]||'';
+    if(!ansLetter) noAns++;
+    if(!expl) noExpl++;
+    if(ansLetter&&expl) matched++;
+    const bodyLines=vajSmartJoinBodyLines(q.bodyLines);
+    out.push(`Q${num}. ${bodyLines[0]||''}`);
+    for(let j=1;j<bodyLines.length;j++) out.push(bodyLines[j]);
+    out.push('😂');
+    for(const lt of['a','b','c','d']){
+      const opt=q.options.find(o=>o.letter===lt);
+      if(!opt) continue;
+      const optText=opt.text.replace(/\s{2,}/g,' ').trim();
+      const mark=(ansLetter&&opt.letter===ansLetter)?' ✅':'';
+      out.push(optText+mark);
+    }
+    if(expl) out.push(`Ex: ${expl}`); else out.push(`Ex: [Explanation not found for Q${num}]`);
+    out.push('');
+  }
+  return{text:out.join('\n'),total:nums.length,matched,noAns,noExpl};
+}
+
+window.vajStartConvert = async function(){
+  const btn=document.getElementById('vajConvertBtn'); btn.disabled=true;
+  document.getElementById('vajErrorBox').style.display='none';
+  document.getElementById('vajResultBox').style.display='none';
+  document.getElementById('vajDownloadBtn').style.display='none';
+  document.getElementById('vajProgressWrap').style.display='block';
+  document.getElementById('vajLogBox').innerHTML='';
+  vajOutputText='';
+  try{
+    vajSetProgress(5,'Loading Test PDF…'); vajLog('Extracting Test PDF…');
+    const testPages=await vajExtractPages(vajTestFile); vajLog(`  ${testPages.length} pages`,'ok');
+    vajSetProgress(20,'Parsing questions…'); vajLog('Parsing questions…');
+    const questions=vajParseTestPages(testPages);
+    const qCount=Object.keys(questions).length;
+    vajLog(`  Found ${qCount} questions`,qCount>0?'ok':'err');
+    if(qCount===0) throw new Error('No questions found in the Test PDF. Please make sure you uploaded the correct file (the one with (a)(b)(c)(d) options).');
+    vajSetProgress(45,'Loading Solution PDF…'); vajLog('Extracting Solution PDF…');
+    const solPages=await vajExtractPages(vajSolFile); vajLog(`  ${solPages.length} pages`,'ok');
+    vajSetProgress(65,'Parsing answers and explanations…'); vajLog('Parsing answer key and explanations…');
+    const{answers,explanations}=vajParseSolutionPdf(solPages);
+    if(Object.keys(answers).length===0) throw new Error('No answer key found in the Solution PDF.');
+    vajSetProgress(85,'Building output…');
+    const{text,total,matched,noAns,noExpl}=vajBuildOutput(questions,answers,explanations);
+    vajOutputText=text;
+    vajSetProgress(100,'Done!');
+    vajLog(`✓ ${total} questions | ${matched} fully matched | ${noAns} missing answers | ${noExpl} missing explanations`,'ok');
+    document.getElementById('vajResultBox').style.display='block';
+    document.getElementById('vajResultStats').textContent=`${total} questions | ${matched} matched | ${noAns} missing answers | ${noExpl} missing explanations`;
+    const preview=vajOutputText.substring(0,5000);
+    document.getElementById('vajResultPreview').textContent=preview+(vajOutputText.length>5000?'\n\n…[preview truncated — full file will download]':'');
+    document.getElementById('vajDownloadBtn').style.display='inline-flex';
+  } catch(err){
+    vajShowError(err.message||String(err));
+    vajLog('ERROR: '+(err.message||err),'err');
+    vajSetProgress(0,'Failed');
+  }
+  btn.disabled=!(vajTestFile&&vajSolFile);
+};
+
+window.vajDownloadTxt = function(){
+  if(!vajOutputText) return;
+  const blob=new Blob([vajOutputText],{type:'text/plain;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url;
+  const baseName=vajTestFile?vajTestFile.name.replace(/\.pdf$/i,''):'output';
+  a.download=baseName+'_CONVERTED.txt';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+};
+})();
+</script>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     VISION IAS SCRIPT
+══════════════════════════════════════════════════════════════════════ -->
+<script>
+(function(){
+let visTestF=null, visSolF=null, visFinalTxt='';
+
+document.getElementById('visInpT').onchange=e=>{
+  visTestF=e.target.files[0];
+  document.getElementById('visFnT').textContent=visTestF?'✓ '+visTestF.name:'Click to choose file';
+  document.getElementById('visCardT').classList.toggle('ok',!!visTestF); visChk();
+};
+document.getElementById('visInpS').onchange=e=>{
+  visSolF=e.target.files[0];
+  document.getElementById('visFnS').textContent=visSolF?'✓ '+visSolF.name:'Click to choose file';
+  document.getElementById('visCardS').classList.toggle('ok',!!visSolF); visChk();
+};
+function visChk(){ document.getElementById('visCvtBtn').disabled=!(visTestF&&visSolF); }
+function visAddLog(m,t=''){
+  const b=document.getElementById('visLogBox'); b.style.display='block';
+  const d=document.createElement('div'); if(t) d.className='vis-l'+t; d.textContent=m;
+  b.appendChild(d); b.scrollTop=b.scrollHeight;
+}
+function visProg(p,t){ document.getElementById('visProgFill').style.width=p+'%'; document.getElementById('visProgTxt').textContent=t; }
+function visShowErr(m){ const e=document.getElementById('visErrBox'); e.style.display='block'; e.textContent='⚠️ '+m; }
+
+async function visExtractPdfPages(file){
+  const ab=await file.arrayBuffer();
+  let pdf;
+  try{ pdf=await pdfjsLib.getDocument({data:new Uint8Array(ab)}).promise; }
+  catch(e){
+    if(e&&(e.name==='PasswordException'||(e.message&&e.message.toLowerCase().includes('password'))))
+      throw new Error(`"${file.name}" is password-protected. Please unlock the PDF first.`);
+    throw new Error(`Could not open "${file.name}": ${e.message||e}`);
+  }
+  const pages=[]; let totalItems=0;
+  for(let p=1;p<=pdf.numPages;p++){
+    const page=await pdf.getPage(p);
+    const vp=page.getViewport({scale:1});
+    const tc=await page.getTextContent();
+    const items=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({
+      text:i.str, x:i.transform[4], y:vp.height-i.transform[5], w:i.width
+    }));
+    totalItems+=items.length;
+    pages.push({items,pageW:vp.width,pageH:vp.height,num:p});
+  }
+  if(totalItems===0) throw new Error(`"${file.name}" appears to be a scanned image PDF — no text layer found.`);
+  return pages;
+}
+
+function visItemsToLines(items,yTol=5){
+  if(!items.length) return [];
+  const sorted=[...items].sort((a,b)=>a.y-b.y||a.x-b.x);
+  const rows=[]; let cur=[sorted[0]];
+  for(let i=1;i<sorted.length;i++){
+    if(Math.abs(sorted[i].y-cur[0].y)<=yTol) cur.push(sorted[i]);
+    else{ rows.push(cur); cur=[sorted[i]]; }
+  }
+  rows.push(cur);
+  return rows.map(r=>({
+    y:Math.round(r[0].y),
+    x:Math.round(r.reduce((mn,i)=>Math.min(mn,i.x),Infinity)),
+    text:r.sort((a,b)=>a.x-b.x).map(i=>i.text).join(' ').replace(/\s{2,}/g,' ').trim()
+  })).filter(l=>l.text.length>0);
+}
+
+function visPageToText(page){
+  const midX=page.pageW*0.52;
+  const L=page.items.filter(i=>i.x<midX), R=page.items.filter(i=>i.x>=midX);
+  const Ll=visItemsToLines(L).map(l=>l.text), Rl=visItemsToLines(R).map(l=>l.text);
+  if(Ll.length>=4&&Rl.length>=4) return [...Ll,...Rl].join('\n');
+  return visItemsToLines(page.items).map(l=>l.text).join('\n');
+}
+
+const VIS_HF=[
+  /visionias/i,/vision\s*ias/i,/www\.visionias/i,/©\s*vision/i,/dark[\s\u200b\u200c]*horse/i,
+  /general\s+studies\s*\(p\)/i,/test\s+booklet/i,/answers?\s*[&and]*\s*explanations?/i,
+  /^https?:\/\//i,/upscpdf\.com/i,/^www\./i,/time\s+allowed/i,/maximum\s+marks/i,
+  /do\s+not\s+open/i,/rough\s+work/i,/invigilator/i,/permitted\s+to\s+take/i,/hand\s+over/i,
+  /answer\s+sheet/i,/roll\s+number/i,/test\s+booklet\s+series/i,/^\d{1,3}\s*$/,/^[A-D]\s*$/,
+  /IMMEDIATELY\s+AFTER\s+THE\s+COMMENCEMENT/,/ENCODE\s+CLEARLY/,
+  /this\s+test\s+booklet\s+contains\s+\d+\s+items/i,/you\s+have\s+to\s+(mark|enter)/i,
+  /all\s+items\s+carry\s+equal/i,/before\s+you\s+proceed\s+to\s+mark/i,
+  /after\s+you\s+have\s+completed/i,/sheet\s+for\s+rough/i,/^\d+rd\s*of\s*the\s*allotted/i
+];
+function visIsHF(t){ return VIS_HF.some(r=>r.test(t.trim())); }
+
+const VIS_STEM_RE=/^(which\s+of\s+the|how\s+many\s+of\s+the|how\s+many\s+are|how\s+many\s+among|select\s+the\s+correct|choose\s+the\s+correct|in\s+how\s+many|arrange\s+the)/i;
+const VIS_SUBITEM_RE=/^(\d{1,2})\.\s+(.+)$/;
+
+function visParseBody(rawLines){
+  let mainParts=[],subItems=[],subStem='',state='main',curItem='';
+  function flushItem(){ if(curItem.trim()) subItems.push(curItem.trim()); curItem=''; }
+  for(const raw of rawLines){
+    const line=raw.trim(); if(!line) continue;
+    const isStem=VIS_STEM_RE.test(line);
+    const sm=line.match(VIS_SUBITEM_RE);
+    const isSubItem=sm&&parseInt(sm[1])>=1&&parseInt(sm[1])<=15;
+    if(state==='main'){
+      if(isSubItem){ state='items'; curItem=line; }
+      else if(isStem){ subStem=line; state='stem'; }
+      else mainParts.push(line);
+    } else if(state==='items'){
+      if(isSubItem){ flushItem(); curItem=line; }
+      else if(isStem){ flushItem(); subStem=line; state='stem'; }
+      else curItem+=' '+line;
+    } else { subStem+=' '+line; }
+  }
+  flushItem();
+  const mainQ=mainParts.join(' ').replace(/\s{2,}/g,' ').trim();
+  let stem=subStem.replace(/\s{2,}/g,' ').trim();
+  if(/how\s+many/i.test(mainQ)&&subItems.length>0&&/select\s+the\s+correct\s+answer/i.test(stem))
+    stem='How many of the above are correct?';
+  return{mainQ,subItems,subStem:stem};
+}
+
+const VIS_OPT_RE=/^\(([a-d])\)\s+(.+)$/i;
+const VIS_QNUM_RE=/^(\d{1,3})\.\s+(.+)$/;
+
+function visParseTestPdf(pages){
+  const qMap={};
+  const allLines=[];
+  for(const page of pages){
+    const txt=visPageToText(page);
+    if(!/\(\s*[abcd]\s*\)/i.test(txt)) continue;
+    const ls=txt.split('\n').map(l=>l.trim()).filter(l=>l&&!visIsHF(l));
+    allLines.push(...ls);
+  }
+  visAddLog(`  Total lines after HF removal: ${allLines.length}`);
+  const aIdxs=[];
+  for(let i=0;i<allLines.length;i++){
+    const m=allLines[i].match(VIS_OPT_RE);
+    if(m&&m[1].toLowerCase()==='a') aIdxs.push(i);
+  }
+  visAddLog(`  "(a)" option anchors found: ${aIdxs.length}`,'o');
+  for(let ai=0;ai<aIdxs.length;ai++){
+    const aIdx=aIdxs[ai];
+    const candidates=[];
+    for(let j=aIdx-1;j>=Math.max(0,aIdx-50);j--){
+      const line=allLines[j];
+      if(VIS_OPT_RE.test(line)) break;
+      const m=line.match(VIS_QNUM_RE);
+      if(m){ const n=parseInt(m[1]); if(n>=1&&n<=100) candidates.push({n,idx:j,text:m[2].trim()}); }
+    }
+    if(!candidates.length) continue;
+    const{n:qNum,idx:qLineIdx,text:qFirstLine}=candidates[candidates.length-1];
+    const bodyLines=[qFirstLine];
+    for(let j=qLineIdx+1;j<aIdx;j++){
+      if(VIS_OPT_RE.test(allLines[j])) break;
+      bodyLines.push(allLines[j]);
+    }
+    const options=[]; let curOpt=null;
+    const nextAIdx=ai+1<aIdxs.length?aIdxs[ai+1]:allLines.length;
+    const scanEnd=Math.min(nextAIdx,aIdx+30);
+    for(let j=aIdx;j<scanEnd;j++){
+      const m=allLines[j].match(VIS_OPT_RE);
+      if(m){
+        if(curOpt) options.push(curOpt);
+        curOpt={letter:m[1].toLowerCase(),text:m[2].trim()};
+        if(m[1].toLowerCase()==='d'){ options.push(curOpt); curOpt=null; break; }
+      } else if(curOpt){
+        if(VIS_QNUM_RE.test(allLines[j])&&options.length<3) break;
+        curOpt.text+=' '+allLines[j];
+      }
+    }
+    if(curOpt&&!options.find(o=>o.letter===curOpt.letter)) options.push(curOpt);
+    if(options.length>=2){
+      const parsed=visParseBody(bodyLines);
+      if(!qMap[qNum]||options.length>qMap[qNum].options.length) qMap[qNum]={parsed,options};
+    }
+  }
+  return qMap;
+}
+
+async function visParseSolPdf(pages){
+  const answers={},explanations={};
+  const allLines=[];
+  for(const page of pages){
+    const ls=visItemsToLines(page.items).filter(l=>!visIsHF(l.text)).map(l=>l.text);
+    allLines.push(...ls);
+  }
+  const fullText=allLines.join('\n');
+  const markerRe=/^Q\s*(\d{1,3})\s*\.\s*([A-D])\s*$/gm;
+  const blocks=[]; let m;
+  while((m=markerRe.exec(fullText))!==null)
+    blocks.push({num:parseInt(m[1]),letter:m[2].toLowerCase(),start:m.index,end:m.index+m[0].length});
+  if(blocks.length<5){
+    const inlineRe=/\bQ\s*(\d{1,3})\s*\.\s*([A-D])\b/g;
+    while((m=inlineRe.exec(fullText))!==null){
+      const n=parseInt(m[1]);
+      if(n>=1&&n<=100&&!blocks.find(b=>b.num===n))
+        blocks.push({num:n,letter:m[2].toLowerCase(),start:m.index,end:m.index+m[0].length});
+    }
+    blocks.sort((a,b)=>a.start-b.start);
+  }
+  visAddLog(`  Answer blocks: ${blocks.length}`,'o');
+  for(const b of blocks) answers[b.num]=b.letter;
+  for(let i=0;i<blocks.length;i++){
+    const{num,end}=blocks[i];
+    const nextPos=i+1<blocks.length?blocks[i+1].start:fullText.length;
+    const cl=visCleanExpl(fullText.slice(end,nextPos));
+    if(cl.length>10) explanations[num]=cl;
+  }
+  visAddLog(`  Explanations: ${Object.keys(explanations).length}`,'o');
+  return{answers,explanations};
+}
+
+function visCleanExpl(raw){
+  let t=raw;
+  t=t.replace(/Hence[,\s]+option\s*\([a-d]\)\s*is\s*the\s*correct\s*answer\.?[^\n]*/gi,'');
+  t=t.replace(/Hence\s+option\s*\([a-d]\)[^.]*\.\s*/gi,'');
+  t=t.replace(/Therefore[,\s]+option\s*\([a-d]\)[^.]*\.\s*/gi,'');
+  t=t.replace(/Hence\s+the\s+correct\s+answer[^.]*\.\s*/gi,'');
+  t=t.replace(/Hence\s+statement\s+\d+\s+is\s+(correct|not\s+correct)\.\s*/gi,'');
+  t=t.replace(/Hence\s+the\s+statement\s+\d+\s+is[^.]*\.\s*/gi,'');
+  t=t.replace(/^(Source|Note|Reference)\s*:[^\n]*/gmi,'');
+  t=t.replace(/[●○•▪◆▸▹→]/g,'');
+  t=t.replace(/^\s*o\s+/gm,' ');
+  t=t.replace(/^Q\s*\d{1,3}\s*\.\s*[A-D]\s*$/gm,'');
+  const lines=t.split('\n').map(l=>l.trim()).filter(l=>l.length>3&&!visIsHF(l));
+  return lines.join(' ').replace(/\s{2,}/g,' ').replace(/\.\s*\./g,'.').trim();
+}
+
+function visBuildOutput(qMap,answers,explanations){
+  const nums=Object.keys(qMap).map(Number).sort((a,b)=>a-b);
+  const lines=[]; let matched=0,noAns=0,noExpl=0;
+  for(const num of nums){
+    const{parsed,options}=qMap[num];
+    const{mainQ,subItems,subStem}=parsed;
+    const ansLetter=answers[num],expl=explanations[num]||'';
+    if(!ansLetter) noAns++;
+    if(!expl) noExpl++;
+    if(ansLetter&&expl) matched++;
+    lines.push(`Q${num}. ${mainQ}`);
+    for(const item of subItems) lines.push(item);
+    if(subStem) lines.push(subStem);
+    lines.push('😂');
+    for(const lt of['a','b','c','d']){
+      const opt=options.find(o=>o.letter===lt);
+      if(!opt) continue;
+      const txt=opt.text.replace(/\s{2,}/g,' ').trim();
+      const mark=(ansLetter&&opt.letter===ansLetter)?' ✅':'';
+      lines.push(txt+mark);
+    }
+    lines.push(expl?`Ex: ${expl}`:`Ex: [Explanation not found for Q${num}]`);
+    lines.push('');
+  }
+  return{text:lines.join('\n'),total:nums.length,matched,noAns,noExpl};
+}
+
+window.visRun = async function(){
+  const btn=document.getElementById('visCvtBtn'); btn.disabled=true;
+  document.getElementById('visErrBox').style.display='none';
+  document.getElementById('visOutWrap').style.display='none';
+  document.getElementById('visDlBtn').style.display='none';
+  document.getElementById('visProgBox').style.display='block';
+  document.getElementById('visLogBox').innerHTML='';
+  visFinalTxt='';
+  try{
+    visProg(5,'Extracting Test PDF…'); visAddLog('Extracting Test PDF…');
+    const testPages=await visExtractPdfPages(visTestF); visAddLog(`  ${testPages.length} pages total`,'o');
+    visProg(22,'Parsing questions (anchor-on-option method)…'); visAddLog('Parsing questions…');
+    const qMap=visParseTestPdf(testPages);
+    const qCount=Object.keys(qMap).length;
+    visAddLog(`  Questions found: ${qCount}`,qCount>0?'o':'e');
+    if(qCount===0) throw new Error('No questions found. Make sure the TEST PDF has (a)(b)(c)(d) style options.');
+    visProg(46,'Extracting Solution PDF…'); visAddLog('Extracting Solution PDF…');
+    const solPages=await visExtractPdfPages(visSolF); visAddLog(`  ${solPages.length} pages`,'o');
+    visProg(65,'Parsing "Q n.X" answers…'); visAddLog('Parsing VisionIAS answer format…');
+    const{answers,explanations}=await visParseSolPdf(solPages);
+    if(Object.keys(answers).length===0) throw new Error('No answers found. Make sure the SOLUTION PDF has "Q 1.A" style answer headers.');
+    visProg(88,'Building output…');
+    const{text,total,matched,noAns,noExpl}=visBuildOutput(qMap,answers,explanations);
+    visFinalTxt=text;
+    visProg(100,'Done!');
+    visAddLog(`✓ ${total} Qs | ${matched} fully matched | ${noAns} missing ans | ${noExpl} missing expl`,'o');
+    document.getElementById('visOutWrap').style.display='block';
+    document.getElementById('visOutStat').textContent=`${total} questions · ${matched} matched · ${noAns} no answer · ${noExpl} no explanation`;
+    document.getElementById('visOutPre').textContent=visFinalTxt.slice(0,6000)+(visFinalTxt.length>6000?'\n\n…[preview clipped, full file downloads]':'');
+    document.getElementById('visDlBtn').style.display='inline-flex';
+  } catch(err){
+    visShowErr(err.message||String(err));
+    visAddLog('ERROR: '+(err.message||err),'e');
+    visProg(0,'Failed');
+  }
+  btn.disabled=!(visTestF&&visSolF);
+};
+
+window.visDl = function(){
+  if(!visFinalTxt) return;
+  const b=new Blob([visFinalTxt],{type:'text/plain;charset=utf-8'});
+  const u=URL.createObjectURL(b);
+  const a=document.createElement('a'); a.href=u;
+  a.download=(visTestF?visTestF.name.replace(/\.pdf$/i,''):'VISIONIAS_OUTPUT')+'_CONVERTED.txt';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(u);
+};
+})();
+</script>
+
+</body>
+</html>
